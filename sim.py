@@ -22,13 +22,17 @@ velocities = rng.uniform(-0.5, 0.5, size=(num_agents, 2))
 history = [positions.copy()]
 
 #控制权重
-w_target = 0.8              #向目标移动
+w_target = 1.0              #向目标移动
 w_align = 0.1               #速度一致性
-w_separate = 2.0            #避免碰撞
+w_separate = 1.8            #避免碰撞
 leader_idx = 0              #0号机作为领航者
 min_dist = 1.0              #最小安全距离
 v_max = 2.0                 #最大速度限制
 w_damp = 0.5              #速度阻尼系数
+
+
+
+
 
 #2.主仿真循环
 offsets = np.zeros((num_agents,2))
@@ -37,6 +41,13 @@ for i in range(num_agents):
         angle = 2 * np.pi * (i - 1) / (num_agents - 1)
         radius = 2.0                                        #编队半径
         offsets[i] = np.array([radius * np.cos(angle), radius * np.sin(angle)])
+
+#异常监控参数
+error_threshold = 2.5           #从机偏离期望槽位阈值（m）
+grace_steps = 30                #起飞集合阶段
+alert_cooldown = 30             #同一架无人机报警冷却步数
+last_alert_step = [-999] * num_agents
+alerts = []
 
 for step in range(steps):
     #两两位置差：diff[i, j] = positions[j] - positions[i]
@@ -69,7 +80,11 @@ for step in range(steps):
     velocities = np.where(speeds > v_max, velocities / speeds * v_max, velocities)
 
     for i in range(num_agents):
-        goal = target if i == leader_idx else positions[leader_idx] + offsets[i]
+        if i == leader_idx:
+            goal = target 
+        else:
+            positions[leader_idx] + offsets[i]
+        
         d_goal = np.linalg.norm(goal - positions[i])
 
         if d_goal < 2.0:
@@ -80,11 +95,37 @@ for step in range(steps):
     positions += velocities * dt
     history.append(positions.copy())
 
+    if step >= grace_steps:
+        for i in range(num_agents):
+            if i == leader_idx:
+                continue
+
+            expected = positions[leader_idx] + offsets[i]
+            err = np.linalg.norm(expected - positions[i])
+
+            if err > error_threshold and (step - last_alert_step[i] >= alert_cooldown):
+                last_alert_step[i] = step
+                msg = f"[上报人工] step {step}: UAV{i+1} 偏离编队 {err:.2f} m."
+                print(msg)
+                alerts.append(msg)
+
+#最终收敛检查
 final_leader_dist = np.linalg.norm(positions[leader_idx] - target)
-if final_leader_dist > 0.5:
-    print(f"[上报人工]主机未能在预期时间内到达目标，剩余距离{final_leader_dist:.2f}m")
+
+slave_errors = []
+for i in range(num_agents):
+    if i == leader_idx:
+        continue
+    expected = positions[leader_idx] + offsets[i]
+    
+slave_errors.append(np.linalg.norm(expected - positions[i]))
+max_slave_err = max(slave_errors) if slave_errors else 0.0
+
+if final_leader_dist <= 0.5 and max_slave_err <= 1.5:
+    print("[系统状态]主机已到达目标，编队收敛正常")
 else:
-    print("[系统状态]主机一到达目标，编队收敛正常")
+    print(f"[上报人工]主机未能在预期时间内到达目标，剩余距离{final_leader_dist:.2f}m,"f"从机最大偏差{max_slave_err:.2f} m.")
+
 
 #3.可视化
 history = np.array(history)                     #形状：（steps+1, num_agents,2）

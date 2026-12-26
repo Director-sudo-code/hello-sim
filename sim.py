@@ -25,10 +25,19 @@ history = [positions.copy()]
 w_target = 0.8              #向目标移动
 w_align = 0.0               #速度一致性
 w_separate = 2.0            #避免碰撞
+leader_idx = 0              #0号机作为领航者
 min_dist = 1.0              #最小安全距离
 v_max = 2.0                 #最大速度限制
+w_damp = 0.5              #速度阻尼系数
 
 #2.主仿真循环
+offsets = np.zeros((num_agents,2))
+for i in range(num_agents):
+    if i != leader_idx:
+        angle = 2 * np.pi * (i - 1) / (num_agents - 1)
+        radius = 2.0                                        #编队半径
+        offsets[i] = np.array([radius * np.cos(angle), radius * np.sin(angle)])
+
 for step in range(steps):
     #两两位置差：diff[i, j] = positions[j] - positions[i]
     diff = positions[None, :, :] - positions[:, None, :]
@@ -37,15 +46,20 @@ for step in range(steps):
     acc = np.zeros_like(positions)
     
     for i in range(num_agents):                
-        acc[i] += w_target * (target - positions[i])        #目标吸引
+        #目标吸引
+        if i == leader_idx:
+            goal = target
+        else :
+            goal = positions[leader_idx] + offsets[i]
+        acc[i] += w_target * (goal - positions[i])
+
         for j in range(num_agents):
             if i == j:
                 continue
 
+            acc[i] += w_align * (velocities[j] - velocities[i])
 
-            acc[i] += w_align * (velocities[j] - velocities[i])     #速度一致性
-
-            if dist[i, j] < min_dist:                               #防止碰撞
+            if dist[i, j] < min_dist:
                 push_dir = (positions[i] - positions[j]) / dist[i, j]
                 acc[i] += w_separate * push_dir
 
@@ -53,6 +67,14 @@ for step in range(steps):
     velocities += acc * dt
     speeds = np.linalg.norm(velocities, axis=1,keepdims=True)
     velocities = np.where(speeds > v_max, velocities / speeds * v_max, velocities)
+
+    for i in range(num_agents):
+        goal = target if i == leader_idx else positions[leader_idx] + offsets[i]
+        d_goal = np.linalg.norm(goal - positions[i])
+
+        if d_goal < 2.0:
+            slowdown = np.clip(d_goal / 2.0, 0.5, 1.0)
+            velocities[i] *= slowdown
 
     #更新位置
     positions += velocities * dt
@@ -71,7 +93,7 @@ for i in range(num_agents):
     plt.scatter(history[-1, i, 0],history[-1, i, 1], color=colors[i], marker='x', s=80)
 
 plt.scatter(target[0], target[1], color='black', marker='*', s=200, label='Target')
-plt.title('3-Agent Swarm Trajectory Simulation')
+plt.title(f'{num_agents}-Agent Swarm Trajectory Simulation')
 plt.xlabel('X Position (m)')
 plt.ylabel('Y Position (m)')
 plt.legend()

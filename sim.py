@@ -95,9 +95,6 @@ for step in range(steps):
     positions += velocities * dt
     history.append(positions.copy())
 
-    if step == 90:
-        positions[5] += np.array([3.0, -2.0])
-    
     if step >= grace_steps:
         for i in range(num_agents):
             if i == leader_idx:
@@ -110,7 +107,7 @@ for step in range(steps):
                 last_alert_step[i] = step
                 msg = f"[上报人工] step {step}: UAV{i+1} 偏离编队 {err:.2f} m."
                 print(msg)
-                alerts.append(msg)
+                alerts.append((step, f"UAV{i+1}", round(err, 2), "formation_deviation"))
 
 #最终收敛检查
 final_leader_dist = np.linalg.norm(positions[leader_idx] - target)
@@ -127,7 +124,25 @@ max_slave_err = max(slave_errors) if slave_errors else 0.0
 if final_leader_dist <= 0.5 and max_slave_err <= 1.5:
     print("[系统状态]主机已到达目标，编队收敛正常")
 else:
-    print(f"[上报人工]主机未能在预期时间内到达目标，剩余距离{final_leader_dist:.2f}m,"f"从机最大偏差{max_slave_err:.2f} m.")
+    msg = (
+
+        f"[上报人工]主机未能在预期时间内到达目标，"
+        f"剩余距离{final_leader_dist:.2f}m,从机最大偏差{max_slave_err:.2f} m."
+    )
+    print(msg)
+    alerts.append((
+        steps,
+        "LEADER/ALL",
+        round(final_leader_dist, 2),
+        "final_convergence_failure"
+    ))
+
+import csv
+
+with open("alerts.csv", "w", newline="", encoding="utf-8") as f:
+    writer = csv.writer(f)
+    writer.writerow(["step", "uav", "error_m", "type"])
+    writer.writerows(alerts)
 
 
 #3.可视化

@@ -9,7 +9,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 #1.参数设置
 num_agents = 10            #无人机数量
-steps = 100               #仿真步数
+steps = 300               #仿真步数
 dt = 0.1                  #时间步长
 target = np.array([10.0,10.0])          #共同目标点
 rng = np.random.default_rng(42)         #固定随机种子，便于复现
@@ -23,7 +23,7 @@ history = [positions.copy()]
 
 #控制权重
 w_target = 0.8              #向目标移动
-w_align = 0.0               #速度一致性
+w_align = 0.1               #速度一致性
 w_separate = 2.0            #避免碰撞
 leader_idx = 0              #0号机作为领航者
 min_dist = 1.0              #最小安全距离
@@ -73,12 +73,18 @@ for step in range(steps):
         d_goal = np.linalg.norm(goal - positions[i])
 
         if d_goal < 2.0:
-            slowdown = np.clip(d_goal / 2.0, 0.5, 1.0)
+            slowdown = np.clip(d_goal / 2.0, 0.2, 1.0)
             velocities[i] *= slowdown
 
     #更新位置
     positions += velocities * dt
     history.append(positions.copy())
+
+final_leader_dist = np.linalg.norm(positions[leader_idx] - target)
+if final_leader_dist > 0.5:
+    print(f"[上报人工]主机未能在预期时间内到达目标，剩余距离{final_leader_dist:.2f}m")
+else:
+    print("[系统状态]主机一到达目标，编队收敛正常")
 
 #3.可视化
 history = np.array(history)                     #形状：（steps+1, num_agents,2）

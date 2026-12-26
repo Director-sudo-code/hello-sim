@@ -44,7 +44,7 @@ for i in range(num_agents):
 
 #异常监控参数
 error_threshold = 2.5           #从机偏离期望槽位阈值（m）
-grace_steps = 30                #起飞集合阶段
+grace_steps = 80                #起飞集合阶段
 alert_cooldown = 30             #同一架无人机报警冷却步数
 last_alert_step = [-999] * num_agents
 alerts = []
@@ -95,6 +95,9 @@ for step in range(steps):
     positions += velocities * dt
     history.append(positions.copy())
 
+    if step == 90:
+        positions[5] += np.array([3.0, -2.0])
+    
     if step >= grace_steps:
         for i in range(num_agents):
             if i == leader_idx:

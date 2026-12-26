@@ -8,7 +8,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 #1.参数设置
-num_agents = 3            #无人机数量
+num_agents = 10            #无人机数量
 steps = 100               #仿真步数
 dt = 0.1                  #时间步长
 target = np.array([10.0,10.0])          #共同目标点
@@ -23,8 +23,8 @@ history = [positions.copy()]
 
 #控制权重
 w_target = 0.8              #向目标移动
-w_align = 0.3               #速度一致性
-w_separate = 1.2            #避免碰撞
+w_align = 0.0               #速度一致性
+w_separate = 2.0            #避免碰撞
 min_dist = 1.0              #最小安全距离
 v_max = 2.0                 #最大速度限制
 
@@ -60,7 +60,8 @@ for step in range(steps):
 
 #3.可视化
 history = np.array(history)                     #形状：（steps+1, num_agents,2）
-colors = ['tab:red', 'tab:blue', 'tab:green']
+cmap = plt.get_cmap('tab20')
+colors = [cmap(i % 20) for i in range(num_agents)]
 
 plt.figure(figsize=(8, 8))
 
